@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 말랑이 쥐어터트리기 &amp; 자르기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #ffffff 0%, #f3f5f8 68%, #e4e8ef 100%);
+      font-family: 'Noto Sans KR', sans-serif;
+      touch-action: none;
+    }
+    .font-title {
+      font-family: 'Jua', 'Noto Sans KR', sans-serif;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #webglCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #webglCanvas:active {
+      cursor: grabbing;
+    }
+    #webglCanvas.cut-cursor {
+      cursor: crosshair;
+    }
+    #overlayCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+    }
+    .squish-btn {
+      font-weight: 700;
+      transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+    .squish-btn:active {
+      transform: scale(0.95);
+    }
+    .squish-btn.active-mode {
+      background: linear-gradient(135deg, #ffb36b 0%, #f97316 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.35);
+      border-color: #ffedd5;
+    }
+    .squish-btn.active-pull {
+      background: linear-gradient(135deg, #7dd3fc 0%, #38bdf8 100%);
+      color: #0c4a6e;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      border-color: #e0f2fe;
+    }
+    .squish-btn.active-mash {
+      background: linear-gradient(135deg, #c084fc 0%, #9333ea 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(147, 51, 234, 0.35);
+      border-color: #f3e8ff;
+    }
+    .squish-btn.active-cut {
+      background: linear-gradient(135deg, #ff9f8e 0%, #ff6b6b 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(255, 107, 107, 0.35);
+      border-color: #ffe3df;
+    }
+    .color-swatch {
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .color-swatch:hover {
+      transform: scale(1.08);
+    }
+    .color-swatch.active-color {
+      transform: scale(1.16);
+      box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #f97316;
+    }
+    /* 시작화면 & 🤏 이모티콘 부유 애니메이션 */
+    #startScreen {
+      background: radial-gradient(circle at 50% 42%, rgba(255, 250, 244, 0.94) 0%, rgba(255, 237, 213, 0.92) 55%, rgba(254, 215, 170, 0.94) 100%);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    #startScreen.hide-start {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+    .pinch-float {
+      position: absolute;
+      pointer-events: none;
+      animation: pinchBob var(--dur, 4s) ease-in-out infinite alternate;
+      animation-delay: var(--delay, 0s);
+      filter: drop-shadow(0 6px 12px rgba(249, 115, 22, 0.16));
+    }
+    @keyframes pinchBob {
+      0% {
+        transform: translateY(0px) rotate(var(--rot-a, -12deg)) scale(1);
+      }
+      100% {
+        transform: translateY(-18px) rotate(var(--rot-b, 14deg)) scale(1.12);
+      }
+    }
+    .start-cta {
+      background: linear-gradient(135deg, #ffb36b 0%, #f97316 55%, #ea580c 100%);
+      box-shadow: 0 14px 30px rgba(249, 115, 22, 0.38), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+      transition: transform 0.16s ease, box-shadow 0.2s ease;
+    }
+    .start-cta:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 18px 36px rgba(249, 115, 22, 0.46), inset 0 2px 4px rgba(255, 255, 255, 0.55);
+    }
+    .start-cta:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+  <!-- 시작화면 오버레이 -->
+  <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center overflow-hidden px-4">
+    <!-- 배경 가득 떠다니는 🤏 이모티콘 컨테이너 -->
+    <div id="pinchBgLayer" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
+
+    <!-- 중앙 타이틀 및 시작하기 버튼 -->
+    <div class="relative z-10 flex flex-col items-center text-center max-w-lg w-full">
+      <div class="flex items-center justify-center gap-2 sm:gap-3 text-4xl sm:text-5xl mb-3 animate-bounce">
+        <span>🤏</span>
+        <span>🤏</span>
+        <span>🤏</span>
+      </div>
+      <h2 class="font-title text-5xl sm:text-7xl text-slate-900 tracking-tight leading-tight drop-shadow-sm">
+        3D 말랑이
+      </h2>
+      <p class="font-title text-lg sm:text-2xl text-orange-600 mt-1.5 mb-8">
+        🤏 쥐어터트리기 &amp; 잡아당기기 &amp; 자르기 🤏
+      </p>
+      <button id="startBtn" type="button"
+        class="start-cta rounded-full px-10 sm:px-14 py-4 sm:py-5 text-white font-title text-2xl sm:text-3xl tracking-wide flex items-center justify-center gap-3 cursor-pointer border-2 border-orange-200">
+        <span>🤏</span>
+        <span>시작하기</span>
+        <span>🤏</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 3D 렌더링 및 2D 이펙트 오버레이 -->
+  <div id="stage">
+    <canvas id="webglCanvas"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+
+  <!-- 상단 컨트롤 헤더 -->
+  <header class="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-10 w-full max-w-2xl px-3 sm:px-4 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-card rounded-full px-3.5 sm:px-4 py-2 flex items-center gap-2 pointer-events-auto">
+      <span class="text-lg sm:text-xl">🍡</span>
+      <h1 class="font-title text-sm sm:text-base text-slate-800 tracking-tight">3D 말랑이</h1>
+      <span id="pieceCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">3/3</span>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="soundToggle" type="button" title="소리 켜기/끄기"
+        class="glass-card squish-btn rounded-full w-10 h-10 flex items-center justify-center text-base text-slate-700 cursor-pointer">
+        🔊
+      </button>
+      <button id="resetBtn" type="button"
+        class="glass-card squish-btn rounded-full px-3.5 sm:px-4 py-2 text-xs sm:text-sm text-slate-700 hover:text-orange-600 flex items-center gap-1.5 cursor-pointer">
+        <span>🔄</span>
+        <span>다시 합치기</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 하단 색상 선택 & 모드 전환 바 -->
+  <footer class="fixed bottom-5 sm:bottom-7 left-1/2 -translate-x-1/2 z-10 w-full max-w-xl px-3 sm:px-4 flex flex-col items-center gap-2.5">
+    <!-- 색상 선택 팔레트 -->
+    <div class="glass-card rounded-full px-3.5 py-2 flex items-center justify-center gap-3">
+      <button type="button" data-color="#FFD49E" title="더 연한 색"
+        class="color-swatch w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white shadow-sm cursor-pointer"
+        style="background-color: #FFD49E;"></button>
+      <button type="button" data-color="#EE9D52" title="기본 색"
+        class="color-swatch active-color w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white shadow-sm cursor-pointer"
+        style="background-color: #EE9D52;"></button>
+      <button type="button" data-color="#6B3E26" title="진한 갈색"
+        class="color-swatch w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white shadow-sm cursor-pointer"
+        style="background-color: #6B3E26;"></button>
+    </div>
+
+    <!-- 4가지 상호작용 모드 버튼 -->
+    <div class="glass-card rounded-full p-1.5 sm:p-2 w-full flex items-center justify-center gap-1 sm:gap-1.5">
+      <button id="modeSquishBtn" type="button"
+        class="squish-btn active-mode flex-1 rounded-full py-2.5 sm:py-3 px-1.5 sm:px-3 text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer border-2 border-transparent whitespace-nowrap">
+        <span>✊</span>
+        <span>쥐어터트리기</span>
+      </button>
+      <button id="modePullBtn" type="button"
+        class="squish-btn flex-1 rounded-full py-2.5 sm:py-3 px-1.5 sm:px-3 text-xs sm:text-sm text-slate-600 flex items-center justify-center gap-1 cursor-pointer border-2 border-transparent whitespace-nowrap">
+        <span>🤏</span>
+        <span>잡아당기기</span>
+      </button>
+      <button id="modeMashBtn" type="button"
+        class="squish-btn flex-1 rounded-full py-2.5 sm:py-3 px-1.5 sm:px-3 text-xs sm:text-sm text-slate-600 flex items-center justify-center gap-1 cursor-pointer border-2 border-transparent whitespace-nowrap">
+        <span>🔨</span>
+        <span>으깨기</span>
+      </button>
+      <button id="modeCutBtn" type="button"
+        class="squish-btn flex-1 rounded-full py-2.5 sm:py-3 px-1.5 sm:px-3 text-xs sm:text-sm text-slate-600 flex items-center justify-center gap-1 cursor-pointer border-2 border-transparent whitespace-nowrap">
+        <span>✂️</span>
+        <span>자르기</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // --- 1. 사운드 엔진 (Web Audio API) ---
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        playPop() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.1);
+          } catch (e) {}
+        }
+        playSlice() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(620, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.12);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          } catch (e) {}
+        }
+        playMash() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(148, now);
+            osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(420, now);
+            filter.frequency.exponentialRampToValueAtTime(120, now + 0.14);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.17);
+          } catch (e) {}
+        }
+        // 바삭하게 부서지는 '파사삭!' 소리
+        playPasasak() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const burstTimes = [0, 0.045, 0.095];
+            burstTimes.forEach((offset, idx) => {
+              const duration = idx === 2 ? 0.16 : 0.06;
+              const sampleCount = Math.floor(this.ctx.sampleRate * duration);
+              const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+              const data = buffer.getChannelData(0);
+              for (let i = 0; i < sampleCount; i++) {
+                const env = Math.pow(1 - i / sampleCount, 1.5);
+                const crackle = Math.random() > 0.72 ? 1.5 : 0.65;
+                data[i] = (Math.random() * 2 - 1) * env * crackle;
+              }
+              const src = this.ctx.createBufferSource();
+              src.buffer = buffer;
+
+              const bandpass = this.ctx.createBiquadFilter();
+              bandpass.type = 'bandpass';
+              bandpass.frequency.setValueAtTime(2400 + idx * 750, now + offset);
+              bandpass.Q.setValueAtTime(1.4, now + offset);
+
+              const gain = this.ctx.createGain();
+              gain.gain.setValueAtTime(idx === 0 ? 0.34 : 0.25, now + offset);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + duration);
+
+              src.connect(bandpass);
+              bandpass.connect(gain);
+              gain.connect(this.ctx.destination);
+              src.start(now + offset);
+            });
+          } catch (e) {}
+        }
+      }
+
+      const sfx = new SoundFX();
+
+      // --- 2. Three.js 씬 & 고정 카메라 설정 ---
+      const webglCanvas = document.getElementById('webglCanvas');
+      const overlayCanvas = document.getElementById('overlayCanvas');
+      const overlayCtx = overlayCanvas.getContext('2d');
+
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 1.15, 6.2);
+      camera.lookAt(0, 0.15, 0);
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: webglCanvas,
+        antialias: true,
+        alpha: true
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      // --- 3. 깔끔한 스튜디오 조명 & 그림자 바닥 ---
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.92);
+      hemiLight.position.set(0, 10, 0);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff9f0, 0.9);
+      keyLight.position.set(4.5, 7.5, 5.5);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 1024;
+      keyLight.shadow.mapSize.height = 1024;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 22;
+      keyLight.shadow.camera.left = -5;
+      keyLight.shadow.camera.right = 5;
+      keyLight.shadow.camera.top = 5;
+      keyLight.shadow.camera.bottom = -5;
+      keyLight.shadow.bias = -0.001;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.42);
+      rimLight.position.set(-5, 3, -4);
+      scene.add(rimLight);
+
+      const FLOOR_Y = -1.65;
+      const floorGeo = new THREE.PlaneGeometry(30, 30);
+      const floorMat = new THREE.ShadowMaterial({ opacity: 0.16 });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.y = FLOOR_Y;
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+
+      // --- 4. 선 없는 자연스러운 쪼글쪼글 범프 텍스처 ---
+      let wrinkleBumpTex = null;
+      function getWrinkleBumpTexture() {
+        if (wrinkleBumpTex) return wrinkleBumpTex;
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, size, size);
+
+        // 부드러운 원형 얼룩을 여러 겹 쌓아 선/줄무늬 없이 올록볼록한 질감 생성
+        for (let i = 0; i < 420; i++) {
+          const x = Math.random() * size;
+          const y = Math.random() * size;
+          const r = 6 + Math.random() * 20;
+          const bright = Math.random() > 0.5;
+          const v = bright ? 168 + Math.floor(Math.random() * 48) : 52 + Math.floor(Math.random() * 46);
+          const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+          grad.addColorStop(0, `rgba(${v},${v},${v},0.34)`);
+          grad.addColorStop(1, `rgba(${v},${v},${v},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 미세한 엠보싱 점
+        for (let i = 0; i < 900; i++) {
+          const x = Math.random() * size;
+          const y = Math.random() * size;
+          const r = 1.5 + Math.random() * 4.5;
+          const v = Math.random() > 0.5 ? 195 : 65;
+          ctx.fillStyle = `rgba(${v},${v},${v},0.16)`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        wrinkleBumpTex = new THREE.CanvasTexture(c);
+        wrinkleBumpTex.wrapS = THREE.RepeatWrapping;
+        wrinkleBumpTex.wrapT = THREE.RepeatWrapping;
+        wrinkleBumpTex.repeat.set(2.4, 2.4);
+        return wrinkleBumpTex;
+      }
+
+      // 3D 표면에 선 없는 부드러운 쪼글쪼글 굴곡 적용
+      function applyOrganicWrinkles(geometry, strength) {
+        const posAttr = geometry.attributes.position;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < posAttr.count; i++) {
+          v.fromBufferAttribute(posAttr, i);
+          const n1 = Math.sin(v.x * 5.2 + v.y * 4.1) * Math.cos(v.z * 5.6 - v.y * 3.7);
+          const n2 = Math.cos(v.x * 9.3 - v.z * 8.4) * Math.sin(v.y * 8.8 + v.x * 4.5);
+          const n3 = Math.sin(v.x * 14.1 + v.z * 13.7 + v.y * 11.2);
+          const disp = (n1 * 0.5 + n2 * 0.32 + n3 * 0.18) * strength;
+          const dir = v.clone().normalize();
+          v.addScaledVector(dir, disp);
+          posAttr.setXYZ(i, v.x, v.y, v.z);
+        }
+        geometry.computeVertexNormals();
+      }
+
+      // --- 5. 말랑이 상태 & 생성 ---
+      let pieces = [];
+      let burstParticles = [];
+      let mode = 'squish'; // 'squish' | 'pull' | 'mash' | 'cut'
+      let currentColor = '#EE9D52';
+
+      const IDENTITY_QUAT = new THREE.Quaternion();
+      const UP_VEC = new THREE.Vector3(0, 1, 0);
+      const DOWN_VEC = new THREE.Vector3(0, -1, 0);
+
+      function createMallangiMaterial(hexColor) {
+        return new THREE.MeshStandardMaterial({
+          color: new THREE.Color(hexColor),
+          roughness: 0.62,
+          metalness: 0.03,
+          bumpMap: getWrinkleBumpTexture(),
+          bumpScale: 0.048,
+          emissive: new THREE.Color(0x000000),
+          emissiveIntensity: 0
+        });
+      }
+
+      function updatePieceCount() {
+        const badge = document.getElementById('pieceCountBadge');
+        if (badge) {
+          badge.textContent = `${pieces.length}/3`;
+        }
+      }
+
+      function clearAllPieces() {
+        for (const p of pieces) {
+          scene.remove(p.group);
+          if (p.mesh && p.mesh.geometry) p.mesh.geometry.dispose();
+          if (p.mat) p.mat.dispose();
+        }
+        pieces = [];
+      }
+
+      function createMallangiSet() {
+        clearAllPieces();
+
+        // 위쪽 2개는 아담하고 덜 말랑함 / 아래쪽 1개는 얇고 가늘며 위쪽 뿌리에 축이 고정됨
+        const defs = [
+          {
+            id: 'topLeft',
+            part: 'upper',
+            home: new THREE.Vector3(-0.46, 0.48, 0),
+            radius: 0.62,
+            scale: new THREE.Vector3(0.96, 1.0, 0.94),
+            pivotOffset: new THREE.Vector3(0, 0, 0),
+            wrinkleStrength: 0.022
+          },
+          {
+            id: 'topRight',
+            part: 'upper',
+            home: new THREE.Vector3(0.46, 0.48, 0),
+            radius: 0.62,
+            scale: new THREE.Vector3(0.96, 1.0, 0.94),
+            pivotOffset: new THREE.Vector3(0, 0, 0),
+            wrinkleStrength: 0.022
+          },
+          {
+            id: 'bottom',
+            part: 'lower',
+            // 위쪽 뿌리(가랑이 사이)를 회전/늘림 중심축으로 배치하여 빈틈없이 밀착
+            home: new THREE.Vector3(0, 0.32, 0.02),
+            radius: 0.52,
+            scale: new THREE.Vector3(0.46, 1.38, 0.44),
+            pivotOffset: new THREE.Vector3(0, -0.62, 0),
+            wrinkleStrength: 0.018
+          }
+        ];
+
+        defs.forEach((def) => {
+          const group = new THREE.Group();
+          group.position.copy(def.home);
+
+          const geo = new THREE.SphereGeometry(def.radius, 40, 32);
+          geo.scale(def.scale.x, def.scale.y, def.scale.z);
+          applyOrganicWrinkles(geo, def.wrinkleStrength);
+          // 아래 덩어리는 지오메트리를 아래로 내려서 위쪽 끝이 (0,0,0) 뿌리에 딱 붙도록 함
+          geo.translate(def.pivotOffset.x, def.pivotOffset.y, def.pivotOffset.z);
+
+          const mat = createMallangiMaterial(currentColor);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          group.add(mesh);
+
+          scene.add(group);
+
+          const piece = {
+            id: def.id,
+            part: def.part,
+            group,
+            mesh,
+            mat,
+            home: def.home.clone(),
+            pos: def.home.clone(),
+            vel: new THREE.Vector3(),
+            angVel: new THREE.Vector3(),
+            squishScale: new THREE.Vector3(1, 1, 1),
+            squishVel: new THREE.Vector3(),
+            pullScale: new THREE.Vector3(1, 1, 1),
+            targetQuat: new THREE.Quaternion(),
+            squeezeProgress: 0,
+            pullTension: 0,
+            mashLevel: 0,
+            detached: false,
+            radius: def.radius,
+            pivotOffset: def.pivotOffset.clone(),
+            breathOffset: Math.random() * Math.PI * 2
+          };
+          mesh.userData.piece = piece;
+          pieces.push(piece);
+        });
+
+        updatePieceCount();
+      }
+
+      // --- 6. 빨간 파티클 폭발 효과 ---
+      const particleGeo = new THREE.SphereGeometry(0.065, 10, 8);
+      function spawnRedBurstParticles(origin, count) {
+        const colors = [0xef4444, 0xdc2626, 0xf87171, 0xb91c1c, 0xff5a5f];
+        for (let i = 0; i < count; i++) {
+          const mat = new THREE.MeshStandardMaterial({
+            color: colors[Math.floor(Math.random() * colors.length)],
+            roughness: 0.45,
+            metalness: 0.05
+          });
+          const m = new THREE.Mesh(particleGeo, mat);
+          const s = 0.55 + Math.random() * 1.15;
+          m.scale.setScalar(s);
+          m.position.copy(origin);
+          m.castShadow = true;
+          scene.add(m);
+
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const speed = 2.2 + Math.random() * 4.2;
+          const vel = new THREE.Vector3(
+            Math.sin(phi) * Math.cos(theta) * speed,
+            Math.abs(Math.cos(phi)) * speed * 0.95 + 1.4,
+            Math.sin(phi) * Math.sin(theta) * speed
+          );
+
+          burstParticles.push({
+            mesh: m,
+            mat,
+            vel,
+            life: 1.0,
+            decay: 0.015 + Math.random() * 0.015
+          });
+        }
+      }
+
+      // 조각의 실제 중심 월드 좌표 구하기
+      function getPieceWorldCenter(p) {
+        const localCenter = p.pivotOffset.clone();
+        return localCenter.applyMatrix4(p.group.matrixWorld);
+      }
+
+      // --- 7. 포인터 상호작용 (쥐어터트리기 / 잡아당기기 / 으깨기 / 자르기) ---
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      const dragPlane = new THREE.Plane();
+      const dragOffset = new THREE.Vector3();
+
+      let activePiece = null;
+      let pointerDownWorld = new THREE.Vector3();
+      let isCutting = false;
+      let cutStart2D = null;
+      let cutEnd2D = null;
+      let cutTrailFlash = 0;
+
+      function updatePointerNDC(e) {
+        const rect = webglCanvas.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      }
+
+      function getHitPieces() {
+        raycaster.setFromCamera(pointerNDC, camera);
+        const meshes = pieces.map((p) => p.mesh);
+        return raycaster.intersectObjects(meshes, false);
+      }
+
+      function onPointerDown(e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        sfx.init();
+        updatePointerNDC(e);
+
+        if (mode === 'cut') {
+          isCutting = true;
+          cutStart2D = { x: e.clientX, y: e.clientY };
+          cutEnd2D = { x: e.clientX, y: e.clientY };
+          return;
+        }
+
+        const hits = getHitPieces();
+        if (hits.length > 0) {
+          activePiece = hits[0].object.userData.piece;
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hits[0].point);
+          const intersectPt = new THREE.Vector3();
+          raycaster.ray.intersectPlane(dragPlane, intersectPt);
+          pointerDownWorld.copy(intersectPt);
+          dragOffset.copy(activePiece.pos).sub(intersectPt);
+
+          if (mode === 'mash') {
+            activePiece.mashLevel = Math.min(1, activePiece.mashLevel + 0.24);
+            activePiece.squishVel.set(0.22, -0.32, 0.22);
+            spawnRedBurstParticles(hits[0].point.clone(), 7);
+            sfx.playMash();
+          } else {
+            sfx.playPop();
+          }
+        }
+      }
+
+      function onPointerMove(e) {
+        updatePointerNDC(e);
+
+        if (mode === 'cut' && isCutting) {
+          cutEnd2D = { x: e.clientX, y: e.clientY };
+          return;
+        }
+
+        if (!activePiece) return;
+
+        raycaster.setFromCamera(pointerNDC, camera);
+        const intersectPt = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(dragPlane, intersectPt)) return;
+
+        if (mode === 'pull') {
+          const pullVec = intersectPt.clone().sub(pointerDownWorld);
+          const dist = pullVec.length();
+
+          if (!activePiece.detached) {
+            const isLower = activePiece.part === 'lower';
+            const maxStretch = isLower ? 2.35 : 1.55;
+            const snapDist = isLower ? 2.75 : 2.15;
+
+            // 당기는 거리에 비례한 텐션 (0~1)
+            activePiece.pullTension = Math.min(1, dist / snapDist);
+
+            // 자리에서 크게 벗어나지 않도록 이동 폭을 아주 작게 제한
+            const anchorShiftMax = isLower ? 0.1 : 0.2;
+            const shiftLen = Math.min(dist * 0.14, anchorShiftMax);
+            if (dist > 0.001) {
+              const dir = pullVec.clone().normalize();
+              activePiece.pos.copy(activePiece.home).addScaledVector(dir, shiftLen);
+
+              // 늘림 비율 계산
+              const stretch = 1 + Math.min(dist * (isLower ? 0.62 : 0.42), maxStretch - 1);
+              const thin = 1 / Math.sqrt(stretch);
+
+              if (isLower) {
+                // 아래 덩어리는 위쪽 뿌리 고정 → 아래(-Y) 축이 당기는 방향을 향하도록 회전
+                // 단, 위쪽으로 과도하게 꺾여 위로 삐져나오지 않도록 Y 성분 하향 클램핑
+                const safeDir = dir.clone();
+                if (safeDir.y > -0.15) {
+                  safeDir.y = -0.15;
+                  safeDir.normalize();
+                }
+                activePiece.targetQuat.setFromUnitVectors(DOWN_VEC, safeDir);
+                activePiece.pullScale.set(thin, stretch, thin);
+              } else {
+                activePiece.targetQuat.setFromUnitVectors(UP_VEC, dir);
+                activePiece.pullScale.set(thin, stretch, thin);
+              }
+            }
+
+            // 세게 잡아당기면 뚝! 떨어져서 바닥으로 굴러감
+            if (dist >= snapDist) {
+              const burstOrigin = getPieceWorldCenter(activePiece);
+              spawnRedBurstParticles(burstOrigin, 22);
+              sfx.playPasasak();
+
+              activePiece.detached = true;
+              activePiece.pullTension = 0;
+              activePiece.pullScale.set(1, 1, 1);
+              activePiece.vel.copy(pullVec.normalize().multiplyScalar(2.8));
+              activePiece.vel.y += 1.4;
+              activePiece.angVel.set(
+                (Math.random() - 0.5) * 9,
+                (Math.random() - 0.5) * 9,
+                (Math.random() - 0.5) * 9
+              );
+              activePiece = null;
+            }
+          } else {
+            // 이미 떨어진 조각을 끌면 가볍게 따라옴
+            const target = intersectPt.clone().add(dragOffset);
+            target.y = Math.max(FLOOR_Y + activePiece.radius * 0.6, target.y);
+            activePiece.pos.lerp(target, 0.35);
+            activePiece.vel.set(0, 0, 0);
+          }
+        } else if (mode === 'mash') {
+          activePiece.mashLevel = Math.min(1, activePiece.mashLevel + 0.01);
+          activePiece.squishScale.x += 0.014;
+          activePiece.squishScale.y = Math.max(0.18, activePiece.squishScale.y - 0.018);
+        } else if (mode === 'squish') {
+          // 쥐어터트리기 모드: 제자리에 단단히 붙어 살짝만 흔들림
+          if (!activePiece.detached) {
+            const desired = intersectPt.clone().add(dragOffset).sub(activePiece.home);
+            const maxMove = 0.18;
+            if (desired.length() > maxMove) {
+              desired.setLength(maxMove);
+            }
+            activePiece.pos.copy(activePiece.home).add(desired.multiplyScalar(0.5));
+          } else {
+            const target = intersectPt.clone().add(dragOffset);
+            target.y = Math.max(FLOOR_Y + activePiece.radius * 0.6, target.y);
+            activePiece.pos.lerp(target, 0.25);
+          }
+        }
+      }
+
+      // 2D 선분과 원 교차 판정 (자르기 모드)
+      function segmentHitsCircle(ax, ay, bx, by, cx, cy, r) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 1) return Math.hypot(cx - ax, cy - ay) <= r;
+        let t = ((cx - ax) * dx + (cy - ay) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const px = ax + t * dx;
+        const py = ay + t * dy;
+        return Math.hypot(cx - px, cy - py) <= r;
+      }
+
+      function performCut(start, end) {
+        const dist2D = Math.hypot(end.x - start.x, end.y - start.y);
+        if (dist2D < 24) return;
+
+        let slicedAny = false;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        for (let i = pieces.length - 1; i >= 0; i--) {
+          const p = pieces[i];
+          const worldCenter = getPieceWorldCenter(p);
+          const proj = worldCenter.clone().project(camera);
+          const sx = (proj.x * 0.5 + 0.5) * width;
+          const sy = (-proj.y * 0.5 + 0.5) * height;
+
+          // 화면상 대략적인 반경 계산
+          const edgeWorld = worldCenter.clone().add(new THREE.Vector3(p.radius * 0.9, 0, 0));
+          const edgeProj = edgeWorld.project(camera);
+          const ex = (edgeProj.x * 0.5 + 0.5) * width;
+          const screenR = Math.max(36, Math.abs(ex - sx));
+
+          if (segmentHitsCircle(start.x, start.y, end.x, end.y, sx, sy, screenR)) {
+            spawnRedBurstParticles(worldCenter, 32);
+            scene.remove(p.group);
+            if (p.mesh && p.mesh.geometry) p.mesh.geometry.dispose();
+            if (p.mat) p.mat.dispose();
+            pieces.splice(i, 1);
+            slicedAny = true;
+          }
+        }
+
+        if (slicedAny) {
+          sfx.playSlice();
+          sfx.playPasasak();
+          cutTrailFlash = 1.0;
+          updatePieceCount();
+        }
+      }
+
+      function onPointerUp() {
+        if (mode === 'cut' && isCutting) {
+          if (cutStart2D && cutEnd2D) {
+            performCut(cutStart2D, cutEnd2D);
+          }
+          isCutting = false;
+          if (cutTrailFlash <= 0) {
+            cutStart2D = null;
+            cutEnd2D = null;
+          }
+          return;
+        }
+
+        if (activePiece) {
+          activePiece.pullTension = 0;
+          activePiece.pullScale.set(1, 1, 1);
+          activePiece = null;
+        }
+      }
+
+      webglCanvas.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+
+      // 휠 확대·축소 차단
+      window.addEventListener('wheel', (e) => {
+        e.preventDefault();
+      }, { passive: false });
+
+      // --- 8. UI 컨트롤 연결 ---
+      const modeSquishBtn = document.getElementById('modeSquishBtn');
+      const modePullBtn = document.getElementById('modePullBtn');
+      const modeMashBtn = document.getElementById('modeMashBtn');
+      const modeCutBtn = document.getElementById('modeCutBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const soundToggle = document.getElementById('soundToggle');
+      const colorSwatches = document.querySelectorAll('.color-swatch');
+      const startScreen = document.getElementById('startScreen');
+      const startBtn = document.getElementById('startBtn');
+      const pinchBgLayer = document.getElementById('pinchBgLayer');
+
+      // 시작화면 배경에 🤏 이모티콘을 골고루 많이 배치
+      function populateStartPinches() {
+        if (!pinchBgLayer) return;
+        pinchBgLayer.innerHTML = '';
+        const spots = [
+          { x: 6, y: 10, s: 44 }, { x: 20, y: 7, s: 34 }, { x: 36, y: 12, s: 52 },
+          { x: 54, y: 8, s: 38 }, { x: 72, y: 11, s: 48 }, { x: 88, y: 9, s: 40 },
+          { x: 10, y: 28, s: 56 }, { x: 26, y: 24, s: 32 }, { x: 76, y: 25, s: 36 },
+          { x: 91, y: 29, s: 54 }, { x: 5, y: 50, s: 48 }, { x: 17, y: 46, s: 34 },
+          { x: 83, y: 48, s: 38 }, { x: 93, y: 54, s: 50 }, { x: 9, y: 72, s: 46 },
+          { x: 24, y: 76, s: 54 }, { x: 42, y: 84, s: 38 }, { x: 60, y: 85, s: 46 },
+          { x: 78, y: 74, s: 52 }, { x: 90, y: 76, s: 42 }, { x: 14, y: 90, s: 40 },
+          { x: 32, y: 92, s: 34 }, { x: 69, y: 91, s: 36 }, { x: 86, y: 90, s: 48 }
+        ];
+        spots.forEach((pt, idx) => {
+          const el = document.createElement('span');
+          el.className = 'pinch-float';
+          el.textContent = '🤏';
+          const rotA = -25 + ((idx * 17) % 30);
+          const rotB = rotA + 18 + (idx % 12);
+          el.style.left = `${pt.x}%`;
+          el.style.top = `${pt.y}%`;
+          el.style.fontSize = `${pt.s}px`;
+          el.style.opacity = `${0.45 + (idx % 4) * 0.14}`;
+          el.style.setProperty('--dur', `${2.8 + (idx % 5) * 0.65}s`);
+          el.style.setProperty('--delay', `${-(idx * 0.35)}s`);
+          el.style.setProperty('--rot-a', `${rotA}deg`);
+          el.style.setProperty('--rot-b', `${rotB}deg`);
+          pinchBgLayer.appendChild(el);
+        });
+      }
+      populateStartPinches();
+
+      if (startBtn && startScreen) {
+        startBtn.addEventListener('click', () => {
+          sfx.init();
+          sfx.playPop();
+          startScreen.classList.add('hide-start');
+          setTimeout(() => {
+            startScreen.style.display = 'none';
+          }, 360);
+        });
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        activePiece = null;
+        isCutting = false;
+        cutStart2D = null;
+        cutEnd2D = null;
+
+        modeSquishBtn.classList.remove('active-mode');
+        modePullBtn.classList.remove('active-pull');
+        modeMashBtn.classList.remove('active-mash');
+        modeCutBtn.classList.remove('active-cut');
+        modeSquishBtn.classList.add('text-slate-600');
+        modePullBtn.classList.add('text-slate-600');
+        modeMashBtn.classList.add('text-slate-600');
+        modeCutBtn.classList.add('text-slate-600');
+
+        webglCanvas.classList.toggle('cut-cursor', mode === 'cut');
+
+        if (mode === 'squish') {
+          modeSquishBtn.classList.add('active-mode');
+          modeSquishBtn.classList.remove('text-slate-600');
+        } else if (mode === 'pull') {
+          modePullBtn.classList.add('active-pull');
+          modePullBtn.classList.remove('text-slate-600');
+        } else if (mode === 'mash') {
+          modeMashBtn.classList.add('active-mash');
+          modeMashBtn.classList.remove('text-slate-600');
+        } else if (mode === 'cut') {
+          modeCutBtn.classList.add('active-cut');
+          modeCutBtn.classList.remove('text-slate-600');
+        }
+      }
+
+      modeSquishBtn.addEventListener('click', () => setMode('squish'));
+      modePullBtn.addEventListener('click', () => setMode('pull'));
+      modeMashBtn.addEventListener('click', () => setMode('mash'));
+      modeCutBtn.addEventListener('click', () => setMode('cut'));
+
+      resetBtn.addEventListener('click', () => {
+        sfx.playPop();
+        activePiece = null;
+        createMallangiSet();
+      });
+
+      soundToggle.addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        soundToggle.textContent = sfx.enabled ? '🔊' : '🔇';
+        if (sfx.enabled) sfx.playPop();
+      });
+
+      colorSwatches.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hex = btn.getAttribute('data-color');
+          if (!hex) return;
+          currentColor = hex;
+          colorSwatches.forEach((b) => b.classList.remove('active-color'));
+          btn.classList.add('active-color');
+          pieces.forEach((p) => {
+            p.mat.color.set(currentColor);
+          });
+          sfx.playPop();
+        });
+      });
+
+      // --- 9. 2D 오버레이 (자르기 선 & 원형 게이지) ---
+      function resizeAll() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        overlayCanvas.width = Math.floor(w * dpr);
+        overlayCanvas.height = Math.floor(h * dpr);
+        overlayCanvas.style.width = w + 'px';
+        overlayCanvas.style.height = h + 'px';
+        overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeAll);
+
+      function drawOverlay() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        overlayCtx.clearRect(0, 0, w, h);
+
+        // 자르기 궤적 표시
+        if ((isCutting || cutTrailFlash > 0) && cutStart2D && cutEnd2D) {
+          const alpha = isCutting ? 0.92 : cutTrailFlash;
+          overlayCtx.save();
+          overlayCtx.lineCap = 'round';
+          overlayCtx.strokeStyle = `rgba(255, 82, 82, ${alpha})`;
+          overlayCtx.lineWidth = isCutting ? 5 : 8 * alpha;
+          overlayCtx.shadowColor = 'rgba(255, 107, 107, 0.75)';
+          overlayCtx.shadowBlur = 12;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(cutStart2D.x, cutStart2D.y);
+          overlayCtx.lineTo(cutEnd2D.x, cutEnd2D.y);
+          overlayCtx.stroke();
+          overlayCtx.restore();
+
+          if (!isCutting) {
+            cutTrailFlash = Math.max(0, cutTrailFlash - 0.08);
+            if (cutTrailFlash === 0) {
+              cutStart2D = null;
+              cutEnd2D = null;
+            }
+          }
+        }
+
+        // 쥐어터트리기 / 잡아당기기 / 으깨기 진행도 원형 게이지
+        for (const p of pieces) {
+          const progress = Math.max(p.squeezeProgress, p.pullTension, p.mashLevel);
+          if (progress > 0.08) {
+            const worldCenter = getPieceWorldCenter(p);
+            const proj = worldCenter.clone().project(camera);
+            const sx = (proj.x * 0.5 + 0.5) * w;
+            const sy = (-proj.y * 0.5 + 0.5) * h;
+
+            overlayCtx.save();
+            overlayCtx.beginPath();
+            overlayCtx.arc(sx, sy, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+            overlayCtx.lineWidth = 5;
+            overlayCtx.lineCap = 'round';
+            overlayCtx.strokeStyle = progress > 0.72
+              ? 'rgba(239, 68, 68, 0.92)'
+              : 'rgba(249, 115, 22, 0.85)';
+            overlayCtx.stroke();
+            overlayCtx.restore();
+          }
+        }
+      }
+
+      // --- 10. 메인 애니메이션 루프 ---
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.getElapsedTime();
+
+        // 말랑이 물리 업데이트
+        for (let i = pieces.length - 1; i >= 0; i--) {
+          const p = pieces[i];
+          const isHeld = activePiece === p;
+          const isPulling = isHeld && mode === 'pull' && !p.detached;
+
+          // 떨어지지 않은 조각은 원래 자리로 부드럽게 복귀
+          if (!p.detached && !isHeld) {
+            p.pos.lerp(p.home, 0.18);
+          }
+
+          // 떨어진 조각의 중력 + 바닥 튕김 물리
+          if (p.detached && !isHeld) {
+            p.vel.y -= 11.5 * dt;
+            p.pos.addScaledVector(p.vel, dt);
+            const minY = FLOOR_Y + (p.part === 'lower' ? 0.55 : p.radius * 0.75);
+            if (p.pos.y < minY) {
+              p.pos.y = minY;
+              p.vel.y *= -0.38;
+              p.vel.x *= 0.84;
+              p.vel.z *= 0.84;
+              p.angVel.multiplyScalar(0.84);
+            }
+            p.group.rotation.x += p.angVel.x * dt;
+            p.group.rotation.y += p.angVel.y * dt;
+            p.group.rotation.z += p.angVel.z * dt;
+          }
+
+          // 쥐어터트리기 / 으깨기 게이지 누적
+          if (isHeld && mode === 'squish') {
+            p.squeezeProgress = Math.min(1, p.squeezeProgress + 0.015);
+          } else if (isHeld && mode === 'mash') {
+            p.mashLevel = Math.min(1, p.mashLevel + 0.008);
+            p.squeezeProgress = Math.max(0, p.squeezeProgress - 0.045);
+          } else {
+            p.squeezeProgress = Math.max(0, p.squeezeProgress - 0.045);
+          }
+
+          // 한 덩이씩 파사삭! 터짐
+          if (p.squeezeProgress >= 1 || p.mashLevel >= 1) {
+            const burstOrigin = getPieceWorldCenter(p);
+            spawnRedBurstParticles(burstOrigin, 34);
+            sfx.playPasasak();
+            scene.remove(p.group);
+            if (p.mesh && p.mesh.geometry) p.mesh.geometry.dispose();
+            if (p.mat) p.mat.dispose();
+            pieces.splice(i, 1);
+            if (activePiece === p) activePiece = null;
+            updatePieceCount();
+            continue;
+          }
+
+          // 부위별 탄성, 늘림, 으깨짐, 숨쉬기
+          const breathAmp = p.part === 'upper' ? 0.014 : 0.03;
+          const breath = Math.sin(elapsed * 2.4 + p.breathOffset) * breathAmp;
+          const swell = 1 + p.squeezeProgress * 0.34;
+          const mashFlatX = 1 + p.mashLevel * 0.68;
+          const mashFlatY = Math.max(0.18, 1 - p.mashLevel * 0.76);
+          const mashFlatZ = 1 + p.mashLevel * 0.58;
+          const pullTremor = isPulling && p.pullTension > 0.55 ? (p.pullTension - 0.55) * 0.14 : 0;
+          const mashTremor = (isHeld && mode === 'mash') ? 0.05 : 0;
+          const tremor = p.squeezeProgress * 0.085 + pullTremor + mashTremor;
+
+          const targetScale = isPulling
+            ? p.pullScale.clone()
+            : new THREE.Vector3(
+                (swell + breath) * mashFlatX,
+                (swell - breath * 0.6) * mashFlatY,
+                (swell + breath) * mashFlatZ
+              );
+
+          const springK = isPulling ? 0.24 : (p.part === 'upper' ? 0.26 : 0.13);
+          p.squishVel.add(targetScale.sub(p.squishScale).multiplyScalar(springK));
+          p.squishVel.multiplyScalar(isPulling ? 0.72 : 0.75);
+          p.squishScale.add(p.squishVel);
+
+          // 회전 보간 (떨어지지 않은 조각만 원래 각도로 복귀)
+          if (!p.detached) {
+            p.group.quaternion.slerp(isPulling ? p.targetQuat : IDENTITY_QUAT, isPulling ? 0.25 : 0.18);
+          }
+
+          p.group.position.set(
+            p.pos.x + (Math.random() - 0.5) * tremor,
+            p.pos.y + (Math.random() - 0.5) * tremor,
+            p.pos.z + (Math.random() - 0.5) * tremor
+          );
+          p.group.scale.copy(p.squishScale);
+
+          // 터지거나 끊어지기 직전일수록 붉어짐
+          const redGlow = Math.max(
+            p.squeezeProgress,
+            p.mashLevel * 0.85,
+            isPulling ? Math.max(0, (p.pullTension - 0.5) * 1.4) : 0
+          );
+          p.mat.emissive.setRGB(redGlow * 0.9, redGlow * 0.08, redGlow * 0.05);
+          p.mat.emissiveIntensity = redGlow * 0.75;
+        }
+
+        // 빨간 파티클 물리 업데이트
+        for (let i = burstParticles.length - 1; i >= 0; i--) {
+          const bp = burstParticles[i];
+          bp.vel.y -= 9.8 * dt;
+          bp.mesh.position.addScaledVector(bp.vel, dt);
+          if (bp.mesh.position.y < FLOOR_Y + 0.05) {
+            bp.mesh.position.y = FLOOR_Y + 0.05;
+            bp.vel.y *= -0.35;
+            bp.vel.x *= 0.8;
+            bp.vel.z *= 0.8;
+          }
+          bp.life -= bp.decay;
+          bp.mesh.scale.setScalar(Math.max(0.001, bp.life));
+          if (bp.life <= 0) {
+            scene.remove(bp.mesh);
+            bp.mat.dispose();
+            burstParticles.splice(i, 1);
+          }
+        }
+
+        renderer.render(scene, camera);
+        drawOverlay();
+      }
+
+      // 창 로드 후 초기화 및 실행
+      window.onload = function () {
+        resizeAll();
+        createMallangiSet();
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
